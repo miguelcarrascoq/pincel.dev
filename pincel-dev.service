@@ -1,0 +1,19 @@
+[Unit]
+Description=Pincel.dev Landing (Next.js)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/var/www/pincel-dev
+ExecStart=/var/www/pincel-dev/start-next.sh
+Restart=on-failure
+RestartSec=15
+Environment=NODE_ENV=production
+Environment=PORT=3010
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pincel-dev-landing
+
+[Install]
+WantedBy=multi-user.target
