@@ -1,0 +1,76 @@
+# Cursor AI Agent Rules
+
+## General Rules
+- All the generated code should be in English.
+- Always use English for all code, messages and documentation.
+- Always use the latest version of the software and libraries.
+- Always use the latest version of the operating system.
+- Always use the latest version of the browser.
+- Always use the latest version of the database.
+- Always use the latest version of the server.
+- Always use the latest version of the client.
+- Always use the latest version of the framework.
+
+## Conventional Commits
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) with **messages in English**.
+
+### Format
+
+```
+<type>[optional scope]: <description in English>
+
+[optional body]
+
+[optional footer]
+```
+
+### Types used in the repository
+
+| Type       | Use                                                                 |
+| ---------- | -------------------------------------------------------------------- |
+| `feat`     | New feature                                                          |
+| `fix`      | Bug fix                                                              |
+| `refactor` | Code change without changing behavior or adding functionality        |
+| `style`    | Format, style, or spacing changes (no logic)                          |
+| `chore`    | Maintenance tasks, deps, config (next.config.ts, package.json, etc.) |
+
+### Examples (adapted to this repo)
+
+**feat**
+```
+feat: add centralized colors config in config/colors.ts
+feat: add featured comments section with FeaturedComments component
+feat: add dark theme styles for VideoCard
+feat: add YouTube channel info to landing hero
+```
+
+**fix**
+```
+fix: correct scroll inside video grid container
+fix: update YouTube API route cache duration in lib/cache.ts
+```
+
+**refactor**
+```
+refactor: optimize YouTube API calls in lib/youtube.ts
+refactor: extract channel fetch logic to a custom hook
+```
+
+**style**
+```
+style: improve VideoCard layout and spacing
+style: adjust FeaturedVideo banner and thumbnail styles
+```
+
+**chore**
+```
+chore: update Next.js and React in package.json
+chore: adjust next.config.ts for YouTube image domains
+```
+
+### Quick rules
+
+- Description in lowercase after the colon (except proper nouns or acronyms like RobTipsTV).
+- No period at the end of the commit title.
+- Optional scope when helpful (e.g. `feat(youtube): add comments API route`).
