@@ -1,40 +1,40 @@
 # pincel.dev
 
-Landing con [Excalidraw](https://excalidraw.com) embebido. Next.js (App Router), puerto **3010** en desarrollo y producción.
+Landing with embedded [Excalidraw](https://excalidraw.com). Next.js (App Router), port **3010** in development and production.
 
 ---
 
-## Requisitos
+## Requirements
 
-- **Node.js** 18+ (recomendado 20 o 22)
+- **Node.js** 18+ (20 or 22 recommended)
 - **npm** 9+
 
 ---
 
-## Correr en local
+## Run locally
 
-1. Clonar el repositorio (si aún no lo tienes):
+1. Clone the repository (if you haven't already):
 
    ```bash
    git clone https://github.com/miguelcarrascoq/pincel.dev.git
    cd pincel.dev
    ```
 
-2. Instalar dependencias:
+2. Install dependencies:
 
    ```bash
    npm install
    ```
 
-3. Arrancar el servidor de desarrollo:
+3. Start the development server:
 
    ```bash
    npm run dev
    ```
 
-4. Abrir en el navegador: **http://localhost:3010**
+4. Open in the browser: **http://localhost:3010**
 
-Para producción local (build + start):
+For local production (build + start):
 
 ```bash
 npm run build
@@ -43,19 +43,19 @@ npm run start
 
 ---
 
-## Desplegar en el VPS (Ubuntu)
+## Deploy on VPS (Ubuntu)
 
-El VPS debe ser **Ubuntu** con **nginx** instalado. La app escucha en el puerto **3010**; nginx hace de reverse proxy. El dominio (pincel.dev) está en **Cloudflare**; el registro del dominio en **nic.cl**.
+The VPS should be **Ubuntu** with **nginx** installed. The app listens on port **3010**; nginx acts as reverse proxy. The domain (pincel.dev) is on **Cloudflare**; domain registration is at **nic.cl**.
 
 ### 1. DNS (Cloudflare)
 
-- En Cloudflare, crear un registro **A** para `pincel.dev` (o `@`) apuntando a la **IP pública del VPS**.
-- Opcional: CNAME `www.pincel.dev` → `pincel.dev`.
-- En **nic.cl** solo hay que tener los nameservers del dominio apuntando a Cloudflare.
+- In Cloudflare, create an **A** record for `pincel.dev` (or `@`) pointing to the **VPS public IP**.
+- Optional: CNAME `www.pincel.dev` → `pincel.dev`.
+- In **nic.cl** ensure the domain nameservers point to Cloudflare.
 
-### 2. Clonar e instalar en el VPS
+### 2. Clone and install on the VPS
 
-En el servidor (por ejemplo en `/var/www/pincel-dev`):
+On the server at `/var/www/pincel-dev`:
 
 ```bash
 sudo mkdir -p /var/www
@@ -67,19 +67,9 @@ npm ci
 npm run build
 ```
 
-Si la ruta es otra (ej. `/home/usuario/pincel.dev`), anótala; la usarás en el paso 4.
+### 3. systemd service
 
-### 3. Servicio systemd
-
-El archivo `pincel-dev.service` viene con `WorkingDirectory=/var/www/pincel-dev`. Si usas otra ruta, edítalo:
-
-```bash
-nano pincel-dev.service
-```
-
-Sustituir **todas** las apariciones de `/var/www/pincel-dev` por tu ruta real (ej. `/home/usuario/pincel.dev`).
-
-Luego instalar y arrancar el servicio:
+The file `pincel-dev.service` uses `WorkingDirectory=/var/www/pincel-dev`. Install and start the service:
 
 ```bash
 sudo cp pincel-dev.service /etc/systemd/system/
@@ -91,13 +81,13 @@ sudo systemctl status pincel-dev.service
 
 ### 4. Nginx
 
-Crear un virtual host para pincel.dev que envíe el tráfico al puerto 3010:
+Create a virtual host for pincel.dev that forwards traffic to port 3010:
 
 ```bash
 sudo nano /etc/nginx/sites-available/pincel.dev
 ```
 
-Contenido mínimo:
+Minimum content:
 
 ```nginx
 server {
@@ -114,7 +104,7 @@ server {
 }
 ```
 
-Activar el sitio y recargar nginx:
+Enable the site and reload nginx:
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/pincel.dev /etc/nginx/sites-enabled/
@@ -122,51 +112,51 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-Para HTTPS con Let's Encrypt (opcional):
+For HTTPS with Let's Encrypt (optional):
 
 ```bash
 sudo certbot --nginx -d pincel.dev -d www.pincel.dev
 ```
 
-Si usas solo el proxy de Cloudflare para SSL, puede bastar con HTTP en nginx.
+If you use Cloudflare's proxy for SSL, HTTP on nginx may be enough.
 
-### 5. Despliegues posteriores
+### 5. Subsequent deployments
 
-Cuando quieras actualizar la app en el VPS, entra en la carpeta del proyecto y ejecuta:
+To update the app on the VPS, go to the project folder and run:
 
 ```bash
-cd /var/www/pincel-dev   # o la ruta que uses
+cd /var/www/pincel-dev
 ./deploy.sh
 ```
 
-El script hace:
+The script:
 
-- Validar que es un repo git y que existen `package.json` y `next.config`
-- `git pull`
-- `npm ci` y `npm run build`
-- `sudo systemctl restart pincel-dev.service`
+- Validates that it's a git repo and that `package.json` and `next.config` exist
+- Runs `git pull`
+- Runs `npm ci` and `npm run build`
+- Runs `sudo systemctl restart pincel-dev.service`
 
-Si algo falla en las validaciones, no se hace pull ni reinicio.
-
----
-
-## Estructura del proyecto
-
-| Archivo / carpeta     | Descripción                                      |
-|-----------------------|--------------------------------------------------|
-| `app/`                | Next.js App Router (layout, página con Excalidraw) |
-| `public/fonts/`       | Fuentes de Excalidraw (self-hosted)              |
-| `start-next.sh`       | Arranque en producción (puerto 3010)             |
-| `deploy.sh`           | Script de despliegue en el VPS                   |
-| `pincel-dev.service`  | Unidad systemd para el VPS                      |
+If any validation fails, it does not pull or restart.
 
 ---
 
-## Comandos útiles
+## Project structure
 
-| Comando           | Descripción                    |
-|-------------------|--------------------------------|
-| `npm run dev`     | Desarrollo en http://localhost:3010 |
-| `npm run build`   | Build de producción            |
-| `npm run start`   | Servir build (puerto 3010)      |
-| `./deploy.sh`     | Desplegar en el VPS (en el servidor) |
+| File / folder     | Description                                           |
+|-------------------|-------------------------------------------------------|
+| `app/`            | Next.js App Router (layout, page with Excalidraw)     |
+| `public/fonts/`   | Excalidraw fonts (self-hosted)                        |
+| `start-next.sh`   | Production startup (port 3010)                        |
+| `deploy.sh`       | VPS deployment script                                 |
+| `pincel-dev.service` | systemd unit for the VPS                           |
+
+---
+
+## Useful commands
+
+| Command           | Description                         |
+|-------------------|-------------------------------------|
+| `npm run dev`     | Development at http://localhost:3010 |
+| `npm run build`   | Production build                    |
+| `npm run start`   | Serve build (port 3010)              |
+| `./deploy.sh`     | Deploy on VPS (on the server)        |
