@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Excalidraw, convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import {
+  Excalidraw,
+  MainMenu,
+  convertToExcalidrawElements,
+} from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 
 const defaultWelcomeScene: Parameters<typeof convertToExcalidrawElements>[0] = [
@@ -136,7 +140,24 @@ export default function ExcalidrawScene() {
           },
         }}
         excalidrawAPI={(api) => setExcalidrawAPI(api as typeof excalidrawAPI)}
-      />
+      >
+        <MainMenu>
+          <MainMenu.DefaultItems.LoadScene />
+          <MainMenu.DefaultItems.SaveToActiveFile />
+          <MainMenu.DefaultItems.SaveAsImage />
+          <MainMenu.DefaultItems.CommandPalette />
+          <MainMenu.DefaultItems.SearchMenu />
+          <MainMenu.DefaultItems.Help />
+          <MainMenu.DefaultItems.ClearCanvas />
+          <MainMenu.DefaultItems.ToggleTheme />
+          <MainMenu.DefaultItems.ChangeCanvasBackground />
+          <MainMenu.DefaultItems.Export />
+          <MainMenu.DefaultItems.LiveCollaborationTrigger
+            onSelect={() => {}}
+            isCollaborating={false}
+          />
+        </MainMenu>
+      </Excalidraw>
     </div>
   );
 }
