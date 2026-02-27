@@ -4,7 +4,17 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "pincel.dev",
-  description: "Excalidraw - pincel.dev",
+  description: "Just draw it!",
+  openGraph: {
+    title: "pincel.dev",
+    description: "Just draw it!",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "pincel.dev",
+    description: "Just draw it!",
+  },
 };
 
 export default function RootLayout({
