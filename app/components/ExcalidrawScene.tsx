@@ -16,7 +16,13 @@ const initialElements = convertToExcalidrawElements([
 export default function ExcalidrawScene() {
   return (
     <div style={{ width: "100vw", height: "100vh" }}>
-      <Excalidraw initialData={{ elements: initialElements }} />
+      <Excalidraw
+        theme="dark"
+        initialData={{
+          elements: initialElements,
+          appState: { theme: "dark" },
+        }}
+      />
     </div>
   );
 }
