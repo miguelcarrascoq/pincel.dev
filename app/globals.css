@@ -10,3 +10,9 @@ body {
   min-height: 100vh;
   overflow: hidden;
 }
+
+/* Counter-invert library preview in dark theme so logo colors (#43F20D etc.) display correctly */
+.excalidraw.theme--dark [class*="library"] canvas,
+.excalidraw.theme--dark [class*="library"] svg {
+  filter: invert(1);
+}
