@@ -16,3 +16,9 @@ body {
 .excalidraw.theme--dark [class*="library"] svg {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* Dark wrapper for collab view only; do NOT set background on canvas/canvas-container
+   (Excalidraw inverts the canvas in dark mode, so a forced dark bg would invert to white) */
+.excalidraw-wrapper-dark {
+  background-color: #1e1e2e;
+}

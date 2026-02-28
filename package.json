@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "next dev -p 3010",
+    "dev:ws": "npx y-websocket",
+    "dev:all": "npx concurrently \"npm run dev\" \"npm run dev:ws\"",
     "build": "next build",
     "start": "next start -p 3010",
     "lint": "next lint",
@@ -16,14 +18,21 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.0",
+    "@y/websocket-server": "^0.1.5",
+    "@y/y": "^14.0.0-16",
+    "fractional-indexing": "^3.2.0",
     "next": "^16.1.6",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "y-excalidraw": "^2.0.12",
+    "y-websocket": "^3.0.0",
+    "yjs": "^13.6.29"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "concurrently": "^9.1.2",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.1.6",
     "typescript": "^5.0.0"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Excalidraw,
   MainMenu,
@@ -9,6 +9,8 @@ import {
   MIME_TYPES,
 } from "@excalidraw/excalidraw";
 import { getLibraryItems } from "@/lib";
+import { useCollab } from "@/app/hooks/useCollab";
+import { CollabModal } from "./CollabModal";
 import "@excalidraw/excalidraw/index.css";
 
 const BRUSH_IMAGE_FILE_ID = "brush-logo";
@@ -208,7 +210,22 @@ async function fetchInitialScene() {
   return cachedInitialData;
 }
 
-export default function ExcalidrawScene() {
+function LocalExcalidraw({
+  onCollabSelect,
+  localApiRef,
+  restoredScene,
+}: {
+  onCollabSelect: () => void;
+  localApiRef: React.MutableRefObject<{
+    getSceneElements?: () => readonly unknown[];
+    scrollToContent?: (a?: unknown, b?: unknown) => void;
+    updateLibrary?: (opts: unknown) => Promise<unknown>;
+  } | null>;
+  restoredScene?: {
+    elements: readonly unknown[];
+    files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }>;
+  } | null;
+}) {
   const [excalidrawAPI, setExcalidrawAPI] = useState<{
     scrollToContent: (
       target?: unknown,
@@ -218,31 +235,303 @@ export default function ExcalidrawScene() {
 
   useEffect(() => {
     if (!excalidrawAPI) return;
+    localApiRef.current = excalidrawAPI as typeof localApiRef.current;
     const timer = setTimeout(() => {
-      fetchInitialScene().then(({ elements, libraryItems }) => {
-        excalidrawAPI.scrollToContent(elements, {
+      if (restoredScene) {
+        excalidrawAPI.scrollToContent(restoredScene.elements, {
           fitToContent: true,
           animate: false,
         });
-        if (libraryItems.length > 0 && "updateLibrary" in excalidrawAPI) {
-          (excalidrawAPI as {
-            updateLibrary: (opts: { libraryItems: unknown; merge?: boolean }) => Promise<unknown>;
-          }).updateLibrary({ libraryItems, merge: false });
-        }
-      });
+      } else {
+        fetchInitialScene().then(({ elements, libraryItems }) => {
+          excalidrawAPI.scrollToContent(elements, {
+            fitToContent: true,
+            animate: false,
+          });
+          if (libraryItems.length > 0 && "updateLibrary" in excalidrawAPI) {
+            (excalidrawAPI as {
+              updateLibrary: (opts: { libraryItems: unknown; merge?: boolean }) => Promise<unknown>;
+            }).updateLibrary({ libraryItems, merge: false });
+          }
+        });
+      }
     }, 150);
-    return () => clearTimeout(timer);
-  }, [excalidrawAPI]);
+    return () => {
+      clearTimeout(timer);
+      localApiRef.current = null;
+    };
+  }, [excalidrawAPI, localApiRef, restoredScene]);
 
   return (
-    <div style={{ width: "100vw", height: "100vh" }}>
+    <Excalidraw
+      theme="dark"
+      initialData={
+        restoredScene
+          ? (Promise.resolve({
+              elements: restoredScene.elements,
+              files: restoredScene.files,
+              appState: { theme: "dark" as const, scrollToContent: true },
+            }) as React.ComponentProps<typeof Excalidraw>["initialData"])
+          : (fetchInitialScene as React.ComponentProps<typeof Excalidraw>["initialData"])
+      }
+      excalidrawAPI={(api) => setExcalidrawAPI(api as typeof excalidrawAPI)}
+      UIOptions={{
+        canvasActions: {
+          toggleTheme: true,
+        },
+      }}
+    >
+      <MainMenu>
+        <MainMenu.DefaultItems.LoadScene />
+        <MainMenu.DefaultItems.SaveToActiveFile />
+        <MainMenu.DefaultItems.SaveAsImage />
+        <MainMenu.DefaultItems.CommandPalette />
+        <MainMenu.DefaultItems.SearchMenu />
+        <MainMenu.DefaultItems.Help />
+        <MainMenu.DefaultItems.ClearCanvas />
+        <MainMenu.DefaultItems.ToggleTheme />
+        <MainMenu.DefaultItems.ChangeCanvasBackground />
+        <MainMenu.DefaultItems.Export />
+        <MainMenu.DefaultItems.LiveCollaborationTrigger
+          onSelect={onCollabSelect}
+          isCollaborating={false}
+        />
+      </MainMenu>
+    </Excalidraw>
+  );
+}
+
+const COLLAB_DARK_APP_STATE = {
+  theme: "dark" as const,
+  // Pre-inverted so that after Excalidraw's canvas invert filter it appears dark (#1e1e2e)
+  viewBackgroundColor: invertHexColor("#1e1e2e"),
+  currentItemStrokeColor: "#ffffff",
+};
+
+function CollabExcalidraw({
+  collabState,
+  connectBinding,
+  disconnectBinding,
+  excalidrawRef,
+  yjsToExcalidraw,
+  binding,
+  onCollabSelect,
+}: {
+  collabState: NonNullable<ReturnType<typeof useCollab>["collabState"]>;
+  connectBinding: (api: unknown) => void;
+  disconnectBinding: () => void;
+  excalidrawRef: React.RefObject<HTMLDivElement | null>;
+  yjsToExcalidraw: (yArray: import("yjs").Array<import("yjs").Map<unknown>>) => unknown[];
+  binding: ReturnType<typeof useCollab>["binding"];
+  onCollabSelect: () => void;
+}) {
+  const { yElements, isViewOnly } = collabState;
+  const [viewOnlyHasContent, setViewOnlyHasContent] = useState(false);
+  const [viewOnlyShowGiveUpMessage, setViewOnlyShowGiveUpMessage] = useState(false);
+
+  const initialData = useMemo(
+    () =>
+      ({
+        elements: yjsToExcalidraw(yElements),
+        appState: COLLAB_DARK_APP_STATE,
+      }) as React.ComponentProps<typeof Excalidraw>["initialData"],
+    [yElements, yjsToExcalidraw]
+  );
+
+  const [api, setApi] = useState<unknown>(null);
+  const isRestoringThemeRef = useRef(false);
+
+  const handleApi = useCallback((apiInstance: unknown) => {
+    setApi(apiInstance);
+  }, []);
+
+  const handleChange = useCallback(
+    (
+      _elements: unknown,
+      appState: { theme?: string; viewBackgroundColor?: string }
+    ) => {
+      if (isRestoringThemeRef.current || !api) return;
+      if (
+        appState.theme !== "dark" ||
+        appState.viewBackgroundColor !== invertHexColor("#1e1e2e")
+      ) {
+        isRestoringThemeRef.current = true;
+        (api as { updateScene: (s: unknown) => void }).updateScene({
+          appState: COLLAB_DARK_APP_STATE,
+        });
+        queueMicrotask(() => {
+          isRestoringThemeRef.current = false;
+        });
+      }
+    },
+    [api]
+  );
+
+  useEffect(() => {
+    if (!api || !collabState) return;
+    if (binding) return;
+
+    const tryConnect = () => {
+      if (collabState.yElements.length > 0 || collabState.yAssets.size > 0) {
+        setViewOnlyHasContent(true);
+        connectBinding(api);
+        return true;
+      }
+      connectBinding(api);
+      return true;
+    };
+
+    const provider = collabState.provider as {
+      on?: (event: string, cb: (synced: boolean) => void) => void;
+      off?: (event: string, cb: (synced: boolean) => void) => void;
+    };
+
+    if (isViewOnly) {
+      const onSync = (synced: boolean) => {
+        if (synced && tryConnect() && provider.off) provider.off("sync", onSync);
+      };
+      if (provider.on) provider.on("sync", onSync);
+      const fallback = setTimeout(() => {
+        tryConnect();
+        if (provider.off) provider.off("sync", onSync);
+      }, 8000);
+      return () => {
+        clearTimeout(fallback);
+        if (provider.off) provider.off("sync", onSync);
+        // Do not disconnect here: effect may re-run when binding is set and would tear down the binding
+      };
+    }
+
+    const t = setTimeout(() => connectBinding(api), 0);
+    return () => {
+      clearTimeout(t);
+      // Do not disconnect here: only disconnect on unmount (see effect below)
+    };
+  }, [api, collabState, isViewOnly, connectBinding, disconnectBinding, binding]);
+
+  // View-only: subscribe to Yjs changes so the viewer gets real-time updates from the host
+  useEffect(() => {
+    if (!binding || !isViewOnly || !api || !collabState) return;
+    const { yElements: yEls, yAssets: yAss } = collabState;
+    const applyScene = () => {
+      const elements = yjsToExcalidraw(yEls);
+      setViewOnlyHasContent(elements.length > 0 || yAss.size > 0);
+      (api as { updateScene: (s: { elements?: unknown[] }) => void }).updateScene({ elements });
+      const fileIds = Array.from(yAss.keys());
+      if (fileIds.length > 0) {
+        const files = fileIds.map((k) => yAss.get(k));
+        (api as { addFiles: (f: unknown[]) => void }).addFiles(files);
+      }
+    };
+    const onYChange = () => applyScene();
+    yEls.observeDeep(onYChange);
+    yAss.observe(onYChange);
+    return () => {
+      yEls.unobserveDeep(onYChange);
+      yAss.unobserve(onYChange);
+    };
+  }, [binding, isViewOnly, api, collabState, yjsToExcalidraw]);
+
+  // View-only: re-apply scene after delays as fallback (e.g. late sync)
+  useEffect(() => {
+    if (!binding || !isViewOnly || !api || !collabState) return;
+    const { yElements: yEls, yAssets: yAss } = collabState;
+    const apply = () => {
+      const elements = yjsToExcalidraw(yEls);
+      if (elements.length > 0) {
+        setViewOnlyHasContent(true);
+        (api as { updateScene: (s: { elements?: unknown[] }) => void }).updateScene({ elements });
+        const fileIds = Array.from(yAss.keys());
+        if (fileIds.length > 0) {
+          const files = fileIds.map((k) => yAss.get(k));
+          (api as { addFiles: (f: unknown[]) => void }).addFiles(files);
+        }
+      }
+    };
+    const delays = [1000, 2000, 4000, 7000, 12000, 20000, 30000, 45000, 60000];
+    const ids = delays.map((ms) => setTimeout(apply, ms));
+    return () => ids.forEach((id) => clearTimeout(id));
+  }, [binding, isViewOnly, api, collabState, yjsToExcalidraw]);
+
+  useEffect(() => {
+    return () => disconnectBinding();
+  }, [disconnectBinding]);
+
+  useEffect(() => {
+    if (isViewOnly && binding && collabState.yElements.length > 0) {
+      setViewOnlyHasContent(true);
+    }
+  }, [isViewOnly, binding, collabState.yElements.length]);
+
+  // Hide "Waiting for host..." after 15s; show short "Could not connect" message
+  useEffect(() => {
+    if (!isViewOnly) return;
+    const t = setTimeout(() => {
+      setViewOnlyHasContent(true);
+      setViewOnlyShowGiveUpMessage(true);
+    }, 15000);
+    return () => clearTimeout(t);
+  }, [isViewOnly]);
+
+  useEffect(() => {
+    if (!viewOnlyShowGiveUpMessage) return;
+    const t = setTimeout(() => setViewOnlyShowGiveUpMessage(false), 3000);
+    return () => clearTimeout(t);
+  }, [viewOnlyShowGiveUpMessage]);
+
+  return (
+    <div
+      ref={excalidrawRef}
+      className="excalidraw-wrapper-dark"
+      style={{ width: "100%", height: "100%", position: "relative" }}
+    >
+      {isViewOnly && !viewOnlyHasContent && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(0,0,0,0.5)",
+            zIndex: 10,
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ color: "#fff", fontSize: 18 }}>
+            Waiting for host…
+          </span>
+        </div>
+      )}
+      {isViewOnly && viewOnlyShowGiveUpMessage && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(0,0,0,0.6)",
+            zIndex: 11,
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ color: "#fff", fontSize: 16, textAlign: "center", maxWidth: 320 }}>
+            Could not connect. Ensure the host has the room open. Try opening the link in another tab of the same browser.
+          </span>
+        </div>
+      )}
       <Excalidraw
         theme="dark"
-        initialData={fetchInitialScene as React.ComponentProps<typeof Excalidraw>["initialData"]}
-        excalidrawAPI={(api) => setExcalidrawAPI(api as typeof excalidrawAPI)}
+        initialData={initialData}
+        excalidrawAPI={handleApi}
+        isCollaborating={true}
+        viewModeEnabled={isViewOnly}
+        onChange={handleChange}
+        onPointerUpdate={binding?.onPointerUpdate}
         UIOptions={{
           canvasActions: {
-            toggleTheme: true,
+            toggleTheme: !isViewOnly,
           },
         }}
       >
@@ -258,11 +547,126 @@ export default function ExcalidrawScene() {
           <MainMenu.DefaultItems.ChangeCanvasBackground />
           <MainMenu.DefaultItems.Export />
           <MainMenu.DefaultItems.LiveCollaborationTrigger
-            onSelect={() => { }}
-            isCollaborating={false}
+            onSelect={onCollabSelect}
+            isCollaborating={true}
           />
         </MainMenu>
       </Excalidraw>
+    </div>
+  );
+}
+
+export default function ExcalidrawScene() {
+  const localApiRef = useRef<{
+    getSceneElements?: () => readonly unknown[];
+  } | null>(null);
+  const [lastSceneFromCollab, setLastSceneFromCollab] = useState<{
+    elements: readonly unknown[];
+    files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }>;
+  } | null>(null);
+  const {
+    isCollaborating,
+    collabState,
+    binding,
+    modalOpen,
+    openModal,
+    closeModal,
+    startCollab,
+    stopCollab,
+    getCurrentScene,
+    getShareableUrl,
+    getRoomIdFromUrl,
+    connectBinding,
+    disconnectBinding,
+    excalidrawRef,
+    yjsToExcalidraw,
+  } = useCollab();
+
+  const getInitialElements = useCallback(() => {
+    const api = localApiRef.current;
+    if (!api || typeof api !== "object") return [];
+    const getSceneElements = (api as { getSceneElements?: () => readonly unknown[] }).getSceneElements;
+    if (typeof getSceneElements !== "function") return [];
+    try {
+      const elements = getSceneElements.call(api);
+      return Array.isArray(elements) ? elements : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const getInitialData = useCallback(async () => {
+    const data = await fetchInitialScene();
+    const elements = getInitialElements();
+    return {
+      elements: elements.length > 0 ? elements : data.elements,
+      files: data.files,
+    };
+  }, [getInitialElements]);
+
+  useEffect(() => {
+    const roomId = getRoomIdFromUrl();
+    if (roomId && !isCollaborating && !collabState) {
+      setLastSceneFromCollab(null);
+      startCollab(roomId);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- auto-join from URL on mount only
+
+  const handleStartCollab = useCallback(
+    (
+      roomId?: string,
+      initialElements?: readonly unknown[],
+      initialFiles?: Record<string, { id: string; mimeType: string; dataURL: string; created: number }>,
+      displayName?: string | null
+    ) => {
+      setLastSceneFromCollab(null);
+      startCollab(roomId, initialElements, initialFiles, displayName);
+    },
+    [startCollab]
+  );
+
+  const handleStopCollab = useCallback(() => {
+    const scene = getCurrentScene();
+    if (scene) setLastSceneFromCollab({ elements: scene.elements, files: scene.files });
+    stopCollab();
+  }, [getCurrentScene, stopCollab]);
+
+  const handleCollabSelect = useCallback(() => {
+    openModal();
+  }, [openModal]);
+
+  return (
+    <div style={{ width: "100vw", height: "100vh" }}>
+      {isCollaborating && collabState ? (
+        <CollabExcalidraw
+          collabState={collabState}
+          connectBinding={connectBinding}
+          disconnectBinding={disconnectBinding}
+          excalidrawRef={excalidrawRef}
+          yjsToExcalidraw={yjsToExcalidraw}
+          binding={binding}
+          onCollabSelect={handleCollabSelect}
+        />
+      ) : (
+        <LocalExcalidraw
+          onCollabSelect={handleCollabSelect}
+          localApiRef={localApiRef}
+          restoredScene={lastSceneFromCollab}
+        />
+      )}
+
+      <CollabModal
+        isOpen={modalOpen}
+        onClose={closeModal}
+        onStart={handleStartCollab}
+        onStop={handleStopCollab}
+        getShareableUrl={getShareableUrl}
+        getRoomIdFromUrl={getRoomIdFromUrl}
+        getInitialElements={getInitialElements}
+        getInitialData={getInitialData}
+        isCollaborating={isCollaborating}
+        roomId={collabState?.roomId ?? null}
+      />
     </div>
   );
 }
