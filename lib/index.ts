@@ -1,12 +1,10 @@
 /**
- * Library "lib" – single item: the Pincel icon as vector elements.
+ * Library "lib" – single item: the Pincel carita feliz.
  */
 
 import { ICON_ITEM_ID, LIBRARY_NAME } from "./icon-skeleton";
 
-export { iconSkeleton, LIBRARY_NAME, ICON_ITEM_ID } from "./icon-skeleton";
-export { parseLogoSvgToSkeleton } from "./svg-to-excalidraw";
-export type { RectSkeleton } from "./svg-to-excalidraw";
+export { LIBRARY_NAME, ICON_ITEM_ID } from "./icon-skeleton";
 
 export type LibraryItemShape = {
   id: string;

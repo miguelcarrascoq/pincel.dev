@@ -11,8 +11,8 @@ body {
   overflow: hidden;
 }
 
-/* Counter-invert library preview in dark theme so logo colors (#43F20D etc.) display correctly */
+/* Counter-invert library preview in dark theme so pre-inverted logo colors display correctly */
 .excalidraw.theme--dark [class*="library"] canvas,
 .excalidraw.theme--dark [class*="library"] svg {
-  filter: invert(1);
+  filter: invert(1) hue-rotate(180deg);
 }

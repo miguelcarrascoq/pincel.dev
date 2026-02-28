@@ -8,13 +8,23 @@ import {
   FONT_FAMILY,
   MIME_TYPES,
 } from "@excalidraw/excalidraw";
-import { getLibraryItems, parseLogoSvgToSkeleton } from "@/lib";
+import { getLibraryItems } from "@/lib";
 import "@excalidraw/excalidraw/index.css";
 
 const BRUSH_IMAGE_FILE_ID = "brush-logo";
 
-// Text "PINCEL.dev" — in dark theme Excalidraw inverts, so black renders white
-const LABEL_COLOR_DARK = "#000000";
+// Text — black inverts to white in Excalidraw dark mode
+const LABEL_COLOR = "#000000";
+
+/** Invert hex color for dark theme pre-inversion (Excalidraw inverts the canvas) */
+function invertHexColor(hex: string): string {
+  const m = hex.match(/^#?([0-9a-fA-F]{6})$/);
+  if (!m) return hex;
+  const r = 255 - parseInt(m[1].slice(0, 2), 16);
+  const g = 255 - parseInt(m[1].slice(2, 4), 16);
+  const b = 255 - parseInt(m[1].slice(4, 6), 16);
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
 
 const BRUSH_IMAGE_SIZE = { width: 120, height: 120 };
 // Approximate line height for fontSize 44 so text and logo are vertically centered
@@ -34,18 +44,22 @@ const textElementSkeleton: Parameters<typeof convertToExcalidrawElements>[0] = [
     y: TEXT_Y,
     text: "PINCEL.dev",
     fontSize: 44,
-    strokeColor: LABEL_COLOR_DARK,
+    strokeColor: LABEL_COLOR,
   },
 ];
 
 let cachedInitialData: Awaited<ReturnType<typeof buildInitialData>> | null = null;
 
 async function buildInitialData() {
-  const [iconRes, logoRes] = await Promise.all([
-    fetch("/icon.svg"),
-    fetch("/logo.svg"),
-  ]);
-  const iconSvgText = await iconRes.text();
+  const [iconRes] = await Promise.all([fetch("/icon.svg")]);
+  let iconSvgText = await iconRes.text();
+  // Pre-invert first path color for dark theme (Excalidraw inverts canvas)
+  const targetColor = "#CED926";
+  const preInvertedColor = invertHexColor(targetColor);
+  iconSvgText = iconSvgText.replace(
+    /(<path\s+id="path5185")(?:\s+fill="[^"]*")?(?:\s+style="[^"]*")?(\s)/,
+    `$1 fill="${preInvertedColor}"$2`
+  );
   const iconDataURL = `data:image/svg+xml;base64,${btoa(
     unescape(encodeURIComponent(iconSvgText))
   )}`;
@@ -93,15 +107,66 @@ async function buildInitialData() {
     },
   };
 
-  // Library: one item from logo.svg (3 rects). Use colors from SVG as-is; logo.svg has first rect #43F20D.
-  const logoRects = parseLogoSvgToSkeleton(await logoRes.text());
-  if (logoRects.length === 0) throw new Error("logo.svg: no rects found");
-  const libraryLogoElements = convertToExcalidrawElements(logoRects, {
+  // Library: carita feliz — círculo (cara), dos círculos (ojos), línea curva (sonrisa con segmentos).
+  const FACE_COLOR = "#CED926";
+  const EYE_COLOR = "#1a1a2e";
+  const SMILE_COLOR = "#1a1a2e";
+  // Sonrisa como arco: 5 segmentos (flip vertical = curva hacia arriba, feliz)
+  const smileSegments: [number, number, number, number][] = [
+    [22, 56, 8, 3],
+    [30, 59, 8, 2],
+    [38, 61, 8, 0],
+    [46, 61, 8, -2],
+    [54, 59, 8, -3],
+  ];
+  const happyFaceSkeleton = [
+    {
+      type: "ellipse" as const,
+      x: 8,
+      y: 8,
+      width: 64,
+      height: 64,
+      strokeColor: invertHexColor(FACE_COLOR),
+      backgroundColor: invertHexColor(FACE_COLOR),
+      strokeWidth: 0,
+    },
+    {
+      type: "ellipse" as const,
+      x: 22,
+      y: 28,
+      width: 12,
+      height: 12,
+      strokeColor: invertHexColor(EYE_COLOR),
+      backgroundColor: invertHexColor(EYE_COLOR),
+      strokeWidth: 0,
+    },
+    {
+      type: "ellipse" as const,
+      x: 46,
+      y: 28,
+      width: 12,
+      height: 12,
+      strokeColor: invertHexColor(EYE_COLOR),
+      backgroundColor: invertHexColor(EYE_COLOR),
+      strokeWidth: 0,
+    },
+    ...smileSegments.map(([x, y, w, h]) => ({
+      type: "line" as const,
+      x,
+      y,
+      width: w,
+      height: h,
+      strokeColor: invertHexColor(SMILE_COLOR),
+      strokeWidth: 2.5,
+    })),
+  ];
+  const libraryLogoElements = convertToExcalidrawElements(happyFaceSkeleton, {
     regenerateIds: true,
   });
+  const LIBRARY_GROUP_ID = "pincel-happy-face-group";
   libraryLogoElements.forEach((el) => {
     const r = el as Record<string, unknown>;
-    r.groupIds = [];
+    r.groupIds = [LIBRARY_GROUP_ID];
     r.frameId = null;
     r.boundElements = null;
   });
@@ -116,12 +181,12 @@ async function buildInitialData() {
     r.groupIds = [];
     r.frameId = null;
     r.boundElements = null;
-    r.strokeColor = LABEL_COLOR_DARK;
+    r.strokeColor = LABEL_COLOR;
     if (r.fontFamily !== undefined) r.fontFamily = FONT_FAMILY.Nunito;
     if (r.label && typeof r.label === "object") {
       const label = r.label as Record<string, unknown>;
       label.fontFamily = FONT_FAMILY.Nunito;
-      label.strokeColor = LABEL_COLOR_DARK;
+      label.strokeColor = LABEL_COLOR;
     }
   });
 
