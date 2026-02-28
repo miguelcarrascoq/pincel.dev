@@ -234,6 +234,86 @@ export default function ExcalidrawScene() {
     return () => clearTimeout(timer);
   }, [excalidrawAPI]);
 
+  // Hide "Web Embed", "Mermaid to Excalidraw", and "Generate" in export dialog and in toolbar dropdown menu
+  useEffect(() => {
+    const labelsToHide = [
+      "Web Embed",
+      "Mermaid to Excalidraw",
+      "Generate",
+      "Incrustar en la web",
+      "Mermaid a Excalidraw",
+      "Generar",
+    ];
+
+    const hideUnwantedOptions = () => {
+      try {
+        const root = document.querySelector(".excalidraw");
+        if (!root) return;
+
+        // 1) Cards inside export dialog
+        const dialog = root.querySelector(".ExportDialog--json, [class*='ExportDialog']");
+        if (dialog) {
+          dialog.querySelectorAll("[class*='Card']").forEach((card) => {
+            const text = (card.textContent ?? "").trim();
+            if (labelsToHide.some((label) => text.includes(label))) {
+              (card as HTMLElement).style.setProperty("display", "none", "important");
+            }
+          });
+        }
+
+        // 2) Toolbar dropdown menu items (top menu with Frame tool, Web Embed, Mermaid...)
+        const menuItemSelectors = [
+          "[role='menuitem']",
+          "[class*='DropdownMenuItem']",
+          "[class*='dropdown-menu-item']",
+          "[class*='DropdownMenu'] [class*='Item']",
+          "[role='menu'] > *",
+        ];
+        const seen = new Set<HTMLElement>();
+        menuItemSelectors.forEach((sel) => {
+          root.querySelectorAll(sel).forEach((item) => {
+            const el = item as HTMLElement;
+            const text = (el.textContent ?? "").trim();
+            if (labelsToHide.some((label) => text === label || text.trimStart().startsWith(label))) {
+              if (!seen.has(el)) {
+                seen.add(el);
+                el.style.setProperty("display", "none", "important");
+              }
+            }
+          });
+        });
+
+        // 3) Menu group title "Generate" (not a menuitem, just a label) — hide any element with exactly this text
+        root.querySelectorAll("*").forEach((el) => {
+          const node = el as HTMLElement;
+          const text = (node.textContent ?? "").trim();
+          if (text === "Generate" || text === "Generar") {
+            node.style.setProperty("display", "none", "important");
+          }
+        });
+      } catch {
+        // avoid breaking the app on any error
+      }
+    };
+
+    const observer = new MutationObserver(hideUnwantedOptions);
+    let attached = false;
+    const startObserving = () => {
+      if (attached) return;
+      const root = document.querySelector(".excalidraw");
+      if (root) {
+        attached = true;
+        observer.observe(root, { childList: true, subtree: true });
+      }
+    };
+    startObserving();
+    const t = setTimeout(startObserving, 500);
+    return () => {
+      clearTimeout(t);
+      observer.disconnect();
+    };
+  }, []);
+
   return (
     <div style={{ width: "100vw", height: "100vh" }}>
       <Excalidraw
@@ -243,6 +323,10 @@ export default function ExcalidrawScene() {
         UIOptions={{
           canvasActions: {
             toggleTheme: true,
+            export: {
+              saveFileToDisk: true,
+              renderCustomUI: () => <></>,
+            },
           },
         }}
       >
