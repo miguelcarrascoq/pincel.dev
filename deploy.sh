@@ -54,6 +54,18 @@ git pull
 
 echo "[4/5] Installing dependencies and building..."
 require_node
+# Next writes runtime cache inside .next. If the service runs as root, deploy cannot replace those files.
+if [ -d .next ]; then
+  foreign="$(find .next ! -user "$(id -un)" -print -quit 2>/dev/null || true)"
+  if [ -n "$foreign" ]; then
+    echo "Error: .next contains files owned by another user, so next build cannot delete them." >&2
+    echo "The service must run as $(id -un). As root, run:" >&2
+    echo "  chown -R $(id -un):$(id -un) $(pwd)" >&2
+    echo "  cp $(pwd)/pincel-dev.service /etc/systemd/system/$SERVICE_NAME" >&2
+    echo "  systemctl daemon-reload" >&2
+    exit 1
+  fi
+fi
 # TypeScript is a devDependency, and `next build` typechecks next.config.ts.
 # Install it even when NODE_ENV=production would otherwise omit devDependencies.
 npm ci --include=dev
