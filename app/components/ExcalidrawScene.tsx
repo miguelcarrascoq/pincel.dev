@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Excalidraw,
   MainMenu,
@@ -13,8 +13,25 @@ import "@excalidraw/excalidraw/index.css";
 
 const LOGO_FILE_ID = "gps24h-logo";
 
-const CANVAS_BACKGROUND = "#121212";
-const STROKE_COLOR = "#ffffff";
+/** Same pair Excalidraw shows: white canvas in light mode, #121212 once the dark filter is applied. */
+const THEME_BACKGROUND = {
+  dark: "#121212",
+  light: "#ffffff",
+} as const;
+
+const THEME_STROKE = {
+  dark: "#ffffff",
+  light: "#1e1e1e",
+} as const;
+
+type Theme = keyof typeof THEME_BACKGROUND;
+
+function applyPageBackground(theme: Theme) {
+  const color = THEME_BACKGROUND[theme];
+  document.documentElement.style.backgroundColor = color;
+  document.body.style.backgroundColor = color;
+  document.documentElement.style.colorScheme = theme;
+}
 
 // viewBox of public/gps24h-logo-horizontal-light.svg
 const LOGO_VIEWBOX = { width: 2454, height: 406 };
@@ -144,8 +161,8 @@ async function buildInitialData() {
     libraryItems,
     appState: {
       theme: "dark" as const,
-      viewBackgroundColor: CANVAS_BACKGROUND,
-      currentItemStrokeColor: STROKE_COLOR,
+      viewBackgroundColor: THEME_BACKGROUND.dark,
+      currentItemStrokeColor: THEME_STROKE.dark,
       scrollToContent: true,
     },
   };
@@ -220,6 +237,29 @@ async function waitForViewport(api: ExcalidrawImperativeAPI) {
 
 export default function ExcalidrawScene() {
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const themeRef = useRef<Theme>("dark");
+
+  const handleChange = useCallback<
+    NonNullable<React.ComponentProps<typeof Excalidraw>["onChange"]>
+  >((_elements, appState) => {
+    const theme: Theme = appState.theme === "light" ? "light" : "dark";
+    if (theme === themeRef.current) return;
+    const previous = themeRef.current;
+    themeRef.current = theme;
+    applyPageBackground(theme);
+    const next: {
+      viewBackgroundColor: string;
+      currentItemStrokeColor?: string;
+    } = { viewBackgroundColor: THEME_BACKGROUND[theme] };
+    if (appState.currentItemStrokeColor.toLowerCase() === THEME_STROKE[previous]) {
+      next.currentItemStrokeColor = THEME_STROKE[theme];
+    }
+    apiRef.current?.updateScene({
+      appState: next,
+      captureUpdate: "NEVER",
+    });
+  }, []);
 
   useEffect(() => {
     if (!excalidrawAPI) return;
@@ -350,7 +390,11 @@ export default function ExcalidrawScene() {
         initialData={
           fetchCanvasScene as React.ComponentProps<typeof Excalidraw>["initialData"]
         }
-        excalidrawAPI={(api) => setExcalidrawAPI(api)}
+        excalidrawAPI={(api) => {
+          apiRef.current = api;
+          setExcalidrawAPI(api);
+        }}
+        onChange={handleChange}
         UIOptions={{
           canvasActions: {
             toggleTheme: true,

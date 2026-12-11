@@ -15,8 +15,8 @@ body {
 
 /*
  * Excalidraw dark mode inverts every canvas (invert + hue-rotate), which
- * dulls the logo and shifts brand colors. Draw real colors on a dark
- * background instead.
+ * dulls the logo and shifts brand colors. Draw real colors instead, and
+ * swap the canvas background with the theme (#121212 / #ffffff).
  */
 .excalidraw.theme--dark {
   --theme-filter: none !important;
