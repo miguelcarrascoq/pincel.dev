@@ -8,6 +8,7 @@ import {
   MIME_TYPES,
   newElementWith,
 } from "@excalidraw/excalidraw";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { getLibraryItems } from "@/lib";
 import "@excalidraw/excalidraw/index.css";
@@ -90,24 +91,15 @@ async function measureNoteTextWidth() {
   return NOTE_TEXT_MIN_WIDTH;
 }
 
-type NoteSizedElement = {
-  id: string;
-  type: string;
-  text?: string;
-  width: number;
-  x: number;
-  containerId?: string | null;
-};
-
 /** Keep the note's left edge (arrow anchor) and grow it to the right until the phrase fits. */
-function fitNoteElements<T extends NoteSizedElement>(
-  elements: readonly T[],
+function fitNoteElements(
+  elements: readonly ExcalidrawElement[],
   textWidth: number
-): T[] {
+): ExcalidrawElement[] {
   const text = elements.find(
     (element) => element.type === "text" && element.text === NOTE_TEXT
   );
-  if (!text) return elements.slice();
+  if (!text || text.type !== "text") return elements.slice();
   const container = elements.find((element) => element.id === text.containerId);
   const nextTextWidth = Math.max(text.width, textWidth);
   const nextBoxWidth = Math.max(
