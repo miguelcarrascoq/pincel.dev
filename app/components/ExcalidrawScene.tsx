@@ -5,48 +5,29 @@ import {
   Excalidraw,
   MainMenu,
   convertToExcalidrawElements,
-  FONT_FAMILY,
   MIME_TYPES,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { getLibraryItems } from "@/lib";
 import "@excalidraw/excalidraw/index.css";
 
-const BRUSH_IMAGE_FILE_ID = "brush-logo";
+const LOGO_FILE_ID = "gps24h-logo";
 
 const CANVAS_BACKGROUND = "#121212";
-const LABEL_COLOR = "#ffffff";
 const STROKE_COLOR = "#ffffff";
 
-const BRUSH_IMAGE_SIZE = { width: 120, height: 120 };
-// Approximate line height for fontSize 44 so text and logo are vertically centered
-const TEXT_LINE_HEIGHT = 52;
-const GAP = 24;
-
-// Logo (icon.svg image) at origin, text to the right
-const ICON_X = 0;
-const ICON_Y = 0;
-const TEXT_X = BRUSH_IMAGE_SIZE.width + GAP;
-const TEXT_Y = (BRUSH_IMAGE_SIZE.height - TEXT_LINE_HEIGHT) / 2;
-
-const textElementSkeleton: Parameters<typeof convertToExcalidrawElements>[0] = [
-  {
-    type: "text",
-    x: TEXT_X,
-    y: TEXT_Y,
-    text: "PINCEL.dev",
-    fontSize: 44,
-    strokeColor: LABEL_COLOR,
-  },
-];
+// viewBox of public/gps24h-logo-horizontal-light.svg
+const LOGO_VIEWBOX = { width: 2454, height: 406 };
+const LOGO_HEIGHT = 140;
+const LOGO_WIDTH = Math.round((LOGO_VIEWBOX.width / LOGO_VIEWBOX.height) * LOGO_HEIGHT);
 
 let cachedInitialData: Awaited<ReturnType<typeof buildInitialData>> | null = null;
 
 async function buildInitialData() {
-  const iconRes = await fetch("/icon.svg");
-  const iconSvgText = await iconRes.text();
-  const iconDataURL = `data:image/svg+xml;base64,${btoa(
-    unescape(encodeURIComponent(iconSvgText))
+  const logoRes = await fetch("/gps24h-logo-horizontal-light.svg");
+  const logoSvgText = await logoRes.text();
+  const logoDataURL = `data:image/svg+xml;base64,${btoa(
+    unescape(encodeURIComponent(logoSvgText))
   )}`;
 
   // Base rectangle for image element (Excalidraw needs a shape base)
@@ -66,15 +47,15 @@ async function buildInitialData() {
     { regenerateIds: true }
   )[0] as Record<string, unknown>;
 
-  const brushImageElement = {
+  const logoImageElement = {
     ...baseRect,
-    id: BRUSH_IMAGE_FILE_ID,
+    id: LOGO_FILE_ID,
     type: "image",
-    x: ICON_X,
-    y: ICON_Y,
-    width: BRUSH_IMAGE_SIZE.width,
-    height: BRUSH_IMAGE_SIZE.height,
-    fileId: BRUSH_IMAGE_FILE_ID,
+    x: 0,
+    y: 0,
+    width: LOGO_WIDTH,
+    height: LOGO_HEIGHT,
+    fileId: LOGO_FILE_ID,
     status: "saved",
     scale: [1, 1] as [number, number],
     crop: null,
@@ -84,10 +65,10 @@ async function buildInitialData() {
   };
 
   const files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }> = {
-    [BRUSH_IMAGE_FILE_ID]: {
-      id: BRUSH_IMAGE_FILE_ID,
+    [LOGO_FILE_ID]: {
+      id: LOGO_FILE_ID,
       mimeType: MIME_TYPES.svg,
-      dataURL: iconDataURL,
+      dataURL: logoDataURL,
       created: Date.now(),
     },
   };
@@ -157,26 +138,8 @@ async function buildInitialData() {
   });
   const libraryItems = getLibraryItems(libraryLogoElements);
 
-  // Text element — label color and Nunito
-  const textElements = convertToExcalidrawElements(textElementSkeleton, {
-    regenerateIds: true,
-  });
-  textElements.forEach((el) => {
-    const r = el as Record<string, unknown>;
-    r.groupIds = [];
-    r.frameId = null;
-    r.boundElements = null;
-    r.strokeColor = LABEL_COLOR;
-    if (r.fontFamily !== undefined) r.fontFamily = FONT_FAMILY.Nunito;
-    if (r.label && typeof r.label === "object") {
-      const label = r.label as Record<string, unknown>;
-      label.fontFamily = FONT_FAMILY.Nunito;
-      label.strokeColor = LABEL_COLOR;
-    }
-  });
-
   return {
-    elements: [brushImageElement, ...textElements],
+    elements: [logoImageElement],
     files,
     libraryItems,
     appState: {
@@ -200,21 +163,72 @@ async function fetchCanvasScene() {
   return scene;
 }
 
+type SceneElements = Parameters<ExcalidrawImperativeAPI["scrollToContent"]>[0];
+
+/** Keep the logo inside the viewport, clear of the mobile tool stack on the right. */
+function canvasOffsets() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const sideTools = document
+    .querySelector(".mobile-misc-tools-container")
+    ?.getBoundingClientRect();
+  const mobile = document.querySelector(".excalidraw--mobile") != null;
+  const sideToolsOnRight =
+    sideTools != null &&
+    sideTools.width > 0 &&
+    sideTools.left > width * 0.5;
+  const right = sideToolsOnRight
+    ? Math.ceil(width - sideTools.left) + 12
+    : 24;
+  const top = mobile ? 72 : 88;
+  const bottom = mobile ? 96 : 80;
+  const left = 16;
+
+  return {
+    top: Math.min(top, Math.max(24, height * 0.2)),
+    right: Math.min(right, Math.max(16, width * 0.22)),
+    bottom: Math.min(bottom, Math.max(24, height * 0.25)),
+    left: Math.min(left, Math.max(12, width * 0.08)),
+  };
+}
+
+function fitScene(api: ExcalidrawImperativeAPI, elements: SceneElements) {
+  api.scrollToContent(elements, {
+    fitToContent: true,
+    animate: false,
+    canvasOffsets: canvasOffsets(),
+  });
+}
+
+/** Excalidraw updates its canvas size on a later frame. Fitting before that scrolls the logo away. */
+async function waitForViewport(api: ExcalidrawImperativeAPI) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const rect = document.querySelector(".excalidraw")?.getBoundingClientRect();
+    const { width, height } = api.getAppState();
+    if (
+      rect &&
+      width > 0 &&
+      height > 0 &&
+      Math.abs(width - rect.width) < 2 &&
+      Math.abs(height - rect.height) < 2
+    ) {
+      return;
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+  }
+}
+
 export default function ExcalidrawScene() {
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
     if (!excalidrawAPI) return;
-    const timer = setTimeout(() => {
+
+    let resizeTimer = 0;
+    let resizeGeneration = 0;
+    const timer = window.setTimeout(() => {
       fetchInitialScene().then(({ elements, libraryItems }) => {
-        excalidrawAPI.scrollToContent(
-          elements as Parameters<ExcalidrawImperativeAPI["scrollToContent"]>[0],
-          {
-            fitToContent: true,
-            animate: false,
-            canvasOffsets: { top: 88, right: 24, bottom: 80, left: 24 },
-          }
-        );
+        fitScene(excalidrawAPI, elements as SceneElements);
         if (libraryItems.length > 0) {
           void excalidrawAPI.updateLibrary({
             libraryItems: libraryItems as Parameters<
@@ -225,7 +239,28 @@ export default function ExcalidrawScene() {
         }
       });
     }, 150);
-    return () => clearTimeout(timer);
+
+    const onResize = () => {
+      const generation = ++resizeGeneration;
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        void waitForViewport(excalidrawAPI).then(() => {
+          if (generation !== resizeGeneration) return;
+          const scene = excalidrawAPI.getSceneElements();
+          if (scene.length === 0) return;
+          fitScene(excalidrawAPI, scene);
+        });
+      }, 50);
+    };
+
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
   }, [excalidrawAPI]);
 
   // Hide "Web Embed", "Mermaid to Excalidraw", and "Generate" in export dialog and in toolbar dropdown menu
