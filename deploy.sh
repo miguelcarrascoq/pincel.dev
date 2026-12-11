@@ -3,13 +3,14 @@ set -e
 cd "$(dirname "$0")"
 
 SERVICE_NAME="pincel-dev.service"
-# Next.js 16.5 (`next build` / `next start`) refuses to run below this.
-MIN_NODE_MAJOR=20
-MIN_NODE_MINOR=9
+# mermaid 12, commander 15, and nanoid 6 need Node 22.12+, 24, or 26+.
+# Node 26 LTS is the current production line. Node 20 is EOL.
+MIN_NODE_MAJOR=22
+MIN_NODE_MINOR=12
 
 require_node() {
   if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-    echo "Error: node and npm must be on PATH. Next.js 16 requires Node.js >= ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}.0." >&2
+    echo "Error: node and npm must be on PATH. This app requires Node.js 26 LTS, or 22.12+ / 24." >&2
     exit 1
   fi
 
@@ -17,8 +18,8 @@ require_node() {
   version="$(node -p "process.versions.node")"
   IFS=. read -r major minor _ <<<"$version"
 
-  if [ "$major" -lt "$MIN_NODE_MAJOR" ] || { [ "$major" -eq "$MIN_NODE_MAJOR" ] && [ "$minor" -lt "$MIN_NODE_MINOR" ]; }; then
-    echo "Error: Node.js ${version} is too old. Next.js 16 requires >= ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}.0." >&2
+  if [ "$major" -eq 23 ] || [ "$major" -eq 25 ] || [ "$major" -lt "$MIN_NODE_MAJOR" ] || { [ "$major" -eq "$MIN_NODE_MAJOR" ] && [ "$minor" -lt "$MIN_NODE_MINOR" ]; }; then
+    echo "Error: Node.js ${version} is not supported. Install Node.js 26 LTS (22.12+ and 24 also work)." >&2
     exit 1
   fi
 

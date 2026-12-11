@@ -6,7 +6,7 @@ Landing with embedded [Excalidraw](https://excalidraw.com). Next.js (App Router)
 
 ## Requirements
 
-- **Node.js** 18+ (20 or 22 recommended)
+- **Node.js** 26 LTS (22.12+ or 24 also work). Node 20 is not supported.
 - **npm** 9+
 
 ---
