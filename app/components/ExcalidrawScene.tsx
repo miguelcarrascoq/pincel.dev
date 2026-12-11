@@ -38,6 +38,43 @@ const LOGO_VIEWBOX = { width: 2454, height: 406 };
 const LOGO_HEIGHT = 140;
 const LOGO_WIDTH = Math.round((LOGO_VIEWBOX.width / LOGO_VIEWBOX.height) * LOGO_HEIGHT);
 
+const NOTE_ID = "pincel-doodle-note";
+const NOTE_TEXT = "You can delete this";
+const NOTE_FONT_SIZE = 20;
+const NOTE_HEIGHT = 96;
+const NOTE_X = 28;
+const NOTE_Y = -136;
+/** Space on each side of the measured text so the glyphs stay inside the note. */
+const NOTE_TEXT_PADDING = 36;
+
+/** Excalifont is wider than the fallback used before the font loads. Measure after it is ready. */
+async function measureNoteTextWidth() {
+  const font = `${NOTE_FONT_SIZE}px Excalifont, Xiaolai`;
+  await document.fonts.load(font);
+  await document.fonts.ready;
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return 200;
+  context.font = font;
+  const metrics = context.measureText(NOTE_TEXT);
+  const inkWidth =
+    Math.max(metrics.actualBoundingBoxLeft, 0) +
+    Math.max(metrics.actualBoundingBoxRight, metrics.width);
+  return Math.ceil(Math.max(metrics.width, inkWidth) + 8);
+}
+
+const FRAME_WIDTH = 440;
+const FRAME_HEIGHT = 200;
+const FRAME_X = Math.round((LOGO_WIDTH - FRAME_WIDTH) / 2);
+const FRAME_Y = LOGO_HEIGHT + 56;
+
+/** Left of the logo, so the arrow can drop beside the wordmark and then point at the frame. */
+const ARROW_GUTTER_X = -40;
+const ARROW_X = NOTE_X + 28;
+const ARROW_Y = NOTE_Y + NOTE_HEIGHT;
+const ARROW_DROP = 18;
+const ARROW_END_X = FRAME_X;
+const ARROW_END_Y = FRAME_Y + 48;
+
 let cachedInitialData: Awaited<ReturnType<typeof buildInitialData>> | null = null;
 
 async function buildInitialData() {
@@ -80,6 +117,69 @@ async function buildInitialData() {
     frameId: null,
     boundElements: null,
   };
+
+  const noteTextWidth = await measureNoteTextWidth();
+  const noteWidth = noteTextWidth + NOTE_TEXT_PADDING * 2;
+
+  const doodleElements = convertToExcalidrawElements(
+    [
+      {
+        type: "rectangle",
+        id: NOTE_ID,
+        x: NOTE_X,
+        y: NOTE_Y,
+        width: noteWidth,
+        height: NOTE_HEIGHT,
+        strokeColor: "#1e1e1e",
+        backgroundColor: "#fff3bf",
+        fillStyle: "solid",
+        strokeWidth: 2,
+        roughness: 1,
+        label: {
+          text: NOTE_TEXT,
+          fontSize: NOTE_FONT_SIZE,
+          fontFamily: 5,
+          strokeColor: "#1e1e1e",
+        },
+      },
+      {
+        type: "arrow",
+        x: ARROW_X,
+        y: ARROW_Y,
+        strokeColor: "#ff0000",
+        strokeWidth: 2,
+        roughness: 1,
+        endArrowhead: "arrow",
+        points: [
+          [0, 0],
+          [0, ARROW_DROP],
+          [ARROW_GUTTER_X - ARROW_X, ARROW_DROP],
+          [ARROW_GUTTER_X - ARROW_X, ARROW_END_Y - ARROW_Y],
+          [ARROW_END_X - ARROW_X, ARROW_END_Y - ARROW_Y],
+        ],
+        start: { id: NOTE_ID },
+      },
+      {
+        type: "frame",
+        name: "Draw here",
+        children: [],
+        x: FRAME_X,
+        y: FRAME_Y,
+        width: FRAME_WIDTH,
+        height: FRAME_HEIGHT,
+        strokeColor: "#ced926",
+      },
+    ],
+    { regenerateIds: true }
+  );
+
+  for (const element of doodleElements) {
+    if (element.type !== "text" || element.text !== NOTE_TEXT) continue;
+    if (element.width >= noteTextWidth) continue;
+    const extra = noteTextWidth - element.width;
+    element.width = noteTextWidth;
+    element.x -= extra / 2;
+  }
 
   const files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }> = {
     [LOGO_FILE_ID]: {
@@ -156,7 +256,7 @@ async function buildInitialData() {
   const libraryItems = getLibraryItems(libraryLogoElements);
 
   return {
-    elements: [logoImageElement],
+    elements: [logoImageElement, ...doodleElements],
     files,
     libraryItems,
     appState: {
