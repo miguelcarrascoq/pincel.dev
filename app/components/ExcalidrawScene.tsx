@@ -8,23 +8,15 @@ import {
   FONT_FAMILY,
   MIME_TYPES,
 } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { getLibraryItems } from "@/lib";
 import "@excalidraw/excalidraw/index.css";
 
 const BRUSH_IMAGE_FILE_ID = "brush-logo";
 
-// Text — black inverts to white in Excalidraw dark mode
-const LABEL_COLOR = "#000000";
-
-/** Invert hex color for dark theme pre-inversion (Excalidraw inverts the canvas) */
-function invertHexColor(hex: string): string {
-  const m = hex.match(/^#?([0-9a-fA-F]{6})$/);
-  if (!m) return hex;
-  const r = 255 - parseInt(m[1].slice(0, 2), 16);
-  const g = 255 - parseInt(m[1].slice(2, 4), 16);
-  const b = 255 - parseInt(m[1].slice(4, 6), 16);
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
-}
+const CANVAS_BACKGROUND = "#121212";
+const LABEL_COLOR = "#ffffff";
+const STROKE_COLOR = "#ffffff";
 
 const BRUSH_IMAGE_SIZE = { width: 120, height: 120 };
 // Approximate line height for fontSize 44 so text and logo are vertically centered
@@ -51,15 +43,8 @@ const textElementSkeleton: Parameters<typeof convertToExcalidrawElements>[0] = [
 let cachedInitialData: Awaited<ReturnType<typeof buildInitialData>> | null = null;
 
 async function buildInitialData() {
-  const [iconRes] = await Promise.all([fetch("/icon.svg")]);
-  let iconSvgText = await iconRes.text();
-  // Pre-invert first path color for dark theme (Excalidraw inverts canvas)
-  const targetColor = "#CED926";
-  const preInvertedColor = invertHexColor(targetColor);
-  iconSvgText = iconSvgText.replace(
-    /(<path\s+id="path5185")(?:\s+fill="[^"]*")?(?:\s+style="[^"]*")?(\s)/,
-    `$1 fill="${preInvertedColor}"$2`
-  );
+  const iconRes = await fetch("/icon.svg");
+  const iconSvgText = await iconRes.text();
   const iconDataURL = `data:image/svg+xml;base64,${btoa(
     unescape(encodeURIComponent(iconSvgText))
   )}`;
@@ -126,8 +111,8 @@ async function buildInitialData() {
       y: 8,
       width: 64,
       height: 64,
-      strokeColor: invertHexColor(FACE_COLOR),
-      backgroundColor: invertHexColor(FACE_COLOR),
+      strokeColor: FACE_COLOR,
+      backgroundColor: FACE_COLOR,
       strokeWidth: 0,
     },
     {
@@ -136,8 +121,8 @@ async function buildInitialData() {
       y: 28,
       width: 12,
       height: 12,
-      strokeColor: invertHexColor(EYE_COLOR),
-      backgroundColor: invertHexColor(EYE_COLOR),
+      strokeColor: EYE_COLOR,
+      backgroundColor: EYE_COLOR,
       strokeWidth: 0,
     },
     {
@@ -146,8 +131,8 @@ async function buildInitialData() {
       y: 28,
       width: 12,
       height: 12,
-      strokeColor: invertHexColor(EYE_COLOR),
-      backgroundColor: invertHexColor(EYE_COLOR),
+      strokeColor: EYE_COLOR,
+      backgroundColor: EYE_COLOR,
       strokeWidth: 0,
     },
     ...smileSegments.map(([x, y, w, h]) => ({
@@ -156,7 +141,7 @@ async function buildInitialData() {
       y,
       width: w,
       height: h,
-      strokeColor: invertHexColor(SMILE_COLOR),
+      strokeColor: SMILE_COLOR,
       strokeWidth: 2.5,
     })),
   ];
@@ -196,7 +181,8 @@ async function buildInitialData() {
     libraryItems,
     appState: {
       theme: "dark" as const,
-      currentItemStrokeColor: "#ffffff",
+      viewBackgroundColor: CANVAS_BACKGROUND,
+      currentItemStrokeColor: STROKE_COLOR,
       scrollToContent: true,
     },
   };
@@ -208,26 +194,34 @@ async function fetchInitialScene() {
   return cachedInitialData;
 }
 
+/** Canvas scene only. Library is applied once below so the item id is not inserted twice. */
+async function fetchCanvasScene() {
+  const { libraryItems: _libraryItems, ...scene } = await fetchInitialScene();
+  return scene;
+}
+
 export default function ExcalidrawScene() {
-  const [excalidrawAPI, setExcalidrawAPI] = useState<{
-    scrollToContent: (
-      target?: unknown,
-      opts?: { fitToContent?: boolean; animate?: boolean }
-    ) => void;
-  } | null>(null);
+  const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
     if (!excalidrawAPI) return;
     const timer = setTimeout(() => {
       fetchInitialScene().then(({ elements, libraryItems }) => {
-        excalidrawAPI.scrollToContent(elements, {
-          fitToContent: true,
-          animate: false,
-        });
-        if (libraryItems.length > 0 && "updateLibrary" in excalidrawAPI) {
-          (excalidrawAPI as {
-            updateLibrary: (opts: { libraryItems: unknown; merge?: boolean }) => Promise<unknown>;
-          }).updateLibrary({ libraryItems, merge: false });
+        excalidrawAPI.scrollToContent(
+          elements as Parameters<ExcalidrawImperativeAPI["scrollToContent"]>[0],
+          {
+            fitToContent: true,
+            animate: false,
+            canvasOffsets: { top: 88, right: 24, bottom: 80, left: 24 },
+          }
+        );
+        if (libraryItems.length > 0) {
+          void excalidrawAPI.updateLibrary({
+            libraryItems: libraryItems as Parameters<
+              ExcalidrawImperativeAPI["updateLibrary"]
+            >[0]["libraryItems"],
+            merge: false,
+          });
         }
       });
     }, 150);
@@ -318,8 +312,10 @@ export default function ExcalidrawScene() {
     <div style={{ width: "100vw", height: "100vh" }}>
       <Excalidraw
         theme="dark"
-        initialData={fetchInitialScene as React.ComponentProps<typeof Excalidraw>["initialData"]}
-        excalidrawAPI={(api) => setExcalidrawAPI(api as typeof excalidrawAPI)}
+        initialData={
+          fetchCanvasScene as React.ComponentProps<typeof Excalidraw>["initialData"]
+        }
+        excalidrawAPI={(api) => setExcalidrawAPI(api)}
         UIOptions={{
           canvasActions: {
             toggleTheme: true,
