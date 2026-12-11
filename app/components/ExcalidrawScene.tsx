@@ -47,20 +47,95 @@ const NOTE_X = 28;
 const NOTE_Y = -136;
 /** Space on each side of the measured text so the glyphs stay inside the note. */
 const NOTE_TEXT_PADDING = 36;
+/**
+ * Width used when Excalifont is not measurable yet.
+ * At 20px the sentence is ~187px in Excalifont and ~152px in Xiaolai.
+ * A box sized from Xiaolai clips the Y and the final s once Excalifont draws.
+ */
+const NOTE_TEXT_MIN_WIDTH = 240;
+const EXCALIFONT = `${NOTE_FONT_SIZE}px Excalifont`;
+const XIAOLAI = `${NOTE_FONT_SIZE}px Xiaolai`;
 
-/** Excalifont is wider than the fallback used before the font loads. Measure after it is ready. */
-async function measureNoteTextWidth() {
-  const font = `${NOTE_FONT_SIZE}px Excalifont, Xiaolai`;
-  await document.fonts.load(font);
-  await document.fonts.ready;
+function readTextWidth(font: string) {
   const context = document.createElement("canvas").getContext("2d");
-  if (!context) return 200;
+  if (!context) return 0;
   context.font = font;
   const metrics = context.measureText(NOTE_TEXT);
   const inkWidth =
     Math.max(metrics.actualBoundingBoxLeft, 0) +
     Math.max(metrics.actualBoundingBoxRight, metrics.width);
-  return Math.ceil(Math.max(metrics.width, inkWidth) + 8);
+  return Math.max(metrics.width, inkWidth);
+}
+
+/** True only when canvas is measuring Excalifont, not the narrower fallback. */
+function excalifontMeasurement() {
+  const width = readTextWidth(EXCALIFONT);
+  const fallback = readTextWidth(XIAOLAI);
+  const ready =
+    document.fonts.check(EXCALIFONT, NOTE_TEXT) && width > fallback + 24;
+  return { width: Math.ceil(width) + 8, ready };
+}
+
+async function measureNoteTextWidth() {
+  try {
+    await Promise.race([
+      document.fonts.load(EXCALIFONT, NOTE_TEXT),
+      new Promise((resolve) => window.setTimeout(resolve, 300)),
+    ]);
+  } catch {
+    // The face is registered a moment after Excalidraw starts.
+  }
+  const measured = excalifontMeasurement();
+  if (measured.ready) return measured.width;
+  return NOTE_TEXT_MIN_WIDTH;
+}
+
+type NoteSizedElement = {
+  id: string;
+  type: string;
+  text?: string;
+  width: number;
+  x: number;
+  containerId?: string | null;
+};
+
+/** Keep the note's left edge (arrow anchor) and grow it to the right until the phrase fits. */
+function fitNoteElements<T extends NoteSizedElement>(
+  elements: readonly T[],
+  textWidth: number
+): T[] {
+  const text = elements.find(
+    (element) => element.type === "text" && element.text === NOTE_TEXT
+  );
+  if (!text) return elements.slice();
+  const container = elements.find((element) => element.id === text.containerId);
+  const nextTextWidth = Math.max(text.width, textWidth);
+  const nextBoxWidth = Math.max(
+    container?.width ?? 0,
+    nextTextWidth + NOTE_TEXT_PADDING * 2
+  );
+  if (
+    text.width >= nextTextWidth - 0.5 &&
+    (!container || container.width >= nextBoxWidth - 0.5)
+  ) {
+    return elements.slice();
+  }
+  const boxX = container?.x ?? text.x;
+  const center = boxX + nextBoxWidth / 2;
+  return elements.map((element) => {
+    if (element.id === text.id) {
+      return newElementWith(element, {
+        width: nextTextWidth,
+        x: center - nextTextWidth / 2,
+      });
+    }
+    if (container && element.id === container.id) {
+      return newElementWith(element, {
+        width: nextBoxWidth,
+      });
+    }
+    return element;
+  });
 }
 
 const FRAME_WIDTH = 440;
@@ -122,7 +197,8 @@ async function buildInitialData() {
   const noteTextWidth = await measureNoteTextWidth();
   const noteWidth = noteTextWidth + NOTE_TEXT_PADDING * 2;
 
-  const doodleElements = convertToExcalidrawElements(
+  const doodleElements = fitNoteElements(
+    convertToExcalidrawElements(
     [
       {
         type: "rectangle",
@@ -172,15 +248,9 @@ async function buildInitialData() {
       },
     ],
     { regenerateIds: true }
-  ).map((element) => {
-    if (element.type !== "text" || element.text !== NOTE_TEXT) return element;
-    if (element.width >= noteTextWidth) return element;
-    const extra = noteTextWidth - element.width;
-    return newElementWith(element, {
-      width: noteTextWidth,
-      x: element.x - extra / 2,
-    });
-  });
+  ),
+    noteTextWidth
+  );
 
   const files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }> = {
     [LOGO_FILE_ID]: {
@@ -273,6 +343,16 @@ async function fetchInitialScene() {
   if (cachedInitialData) return cachedInitialData;
   cachedInitialData = await buildInitialData();
   return cachedInitialData;
+}
+
+/** Excalidraw does not resize bound text after Excalifont replaces the fallback. */
+async function syncNoteToLoadedFont(api: ExcalidrawImperativeAPI) {
+  const textWidth = await measureNoteTextWidth();
+  const current = api.getSceneElements();
+  const next = fitNoteElements(current, textWidth);
+  const changed = next.some((element, index) => element !== current[index]);
+  if (!changed) return;
+  api.updateScene({ elements: next, captureUpdate: "NEVER" });
 }
 
 /** Canvas scene only. Library is applied once below so the item id is not inserted twice. */
@@ -372,8 +452,13 @@ export default function ExcalidrawScene() {
     let resizeTimer = 0;
     let resizeGeneration = 0;
     const timer = window.setTimeout(() => {
-      fetchInitialScene().then(({ elements, libraryItems }) => {
-        fitScene(excalidrawAPI, elements as SceneElements);
+      fetchInitialScene().then(async ({ elements, libraryItems }) => {
+        await syncNoteToLoadedFont(excalidrawAPI);
+        const scene = excalidrawAPI.getSceneElements();
+        fitScene(
+          excalidrawAPI,
+          (scene.length > 0 ? scene : elements) as SceneElements
+        );
         if (libraryItems.length > 0) {
           void excalidrawAPI.updateLibrary({
             libraryItems: libraryItems as Parameters<
@@ -398,11 +483,16 @@ export default function ExcalidrawScene() {
       }, 50);
     };
 
+    const onFontsLoaded = () => {
+      void syncNoteToLoadedFont(excalidrawAPI);
+    };
+    document.fonts.addEventListener("loadingdone", onFontsLoaded);
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
     return () => {
       window.clearTimeout(timer);
       window.clearTimeout(resizeTimer);
+      document.fonts.removeEventListener("loadingdone", onFontsLoaded);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
     };
