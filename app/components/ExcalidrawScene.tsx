@@ -6,6 +6,7 @@ import {
   MainMenu,
   convertToExcalidrawElements,
   MIME_TYPES,
+  newElementWith,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { getLibraryItems } from "@/lib";
@@ -171,15 +172,15 @@ async function buildInitialData() {
       },
     ],
     { regenerateIds: true }
-  );
-
-  for (const element of doodleElements) {
-    if (element.type !== "text" || element.text !== NOTE_TEXT) continue;
-    if (element.width >= noteTextWidth) continue;
+  ).map((element) => {
+    if (element.type !== "text" || element.text !== NOTE_TEXT) return element;
+    if (element.width >= noteTextWidth) return element;
     const extra = noteTextWidth - element.width;
-    element.width = noteTextWidth;
-    element.x -= extra / 2;
-  }
+    return newElementWith(element, {
+      width: noteTextWidth,
+      x: element.x - extra / 2,
+    });
+  });
 
   const files: Record<string, { id: string; mimeType: string; dataURL: string; created: number }> = {
     [LOGO_FILE_ID]: {
@@ -348,15 +349,19 @@ export default function ExcalidrawScene() {
     const previous = themeRef.current;
     themeRef.current = theme;
     applyPageBackground(theme);
-    const next: {
-      viewBackgroundColor: string;
-      currentItemStrokeColor?: string;
-    } = { viewBackgroundColor: THEME_BACKGROUND[theme] };
+    const viewBackgroundColor = THEME_BACKGROUND[theme];
     if (appState.currentItemStrokeColor.toLowerCase() === THEME_STROKE[previous]) {
-      next.currentItemStrokeColor = THEME_STROKE[theme];
+      apiRef.current?.updateScene({
+        appState: {
+          viewBackgroundColor,
+          currentItemStrokeColor: THEME_STROKE[theme],
+        },
+        captureUpdate: "NEVER",
+      });
+      return;
     }
     apiRef.current?.updateScene({
-      appState: next,
+      appState: { viewBackgroundColor },
       captureUpdate: "NEVER",
     });
   }, []);
