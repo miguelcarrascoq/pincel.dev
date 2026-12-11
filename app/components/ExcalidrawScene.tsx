@@ -14,6 +14,7 @@ import { getLibraryItems } from "@/lib";
 import "@excalidraw/excalidraw/index.css";
 
 const LOGO_FILE_ID = "gps24h-logo";
+const LOGO_LINK = "https://gps24h.cl/";
 
 /** Same pair Excalidraw shows: white canvas in light mode, #121212 once the dark filter is applied. */
 const THEME_BACKGROUND = {
@@ -178,6 +179,7 @@ async function buildInitialData() {
     width: LOGO_WIDTH,
     height: LOGO_HEIGHT,
     fileId: LOGO_FILE_ID,
+    link: LOGO_LINK,
     status: "saved",
     scale: [1, 1] as [number, number],
     crop: null,
